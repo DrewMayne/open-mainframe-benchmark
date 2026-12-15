@@ -34,6 +34,7 @@ We need s390x and z/OS time on platforms whose terms allow benchmarking **and** 
 - **Transaction mix weights** for the online set.
 - **The business day (SPEC 11):** are the proposed curve, peaks, screen-to-authorization split and overnight rate
   realistic for a card issuer, and is a month-end night the right default? For the month series: is 28 days the
-  right length, and what should a weekend look like?
+  right length, and what should a weekend look like? For the night's batch scoring: is 256 a fair default batch
+  size, and what review threshold should it use?
 - **The AI model for the scoring step:** a public fraud model and dataset (candidates: the IBM LSTM fraud and TabFormer models).
 - **Fair x86 accelerator coverage** on consumer hardware without QAT or AMX.

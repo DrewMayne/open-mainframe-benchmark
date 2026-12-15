@@ -19,7 +19,7 @@ Changes in v0.4.0 (draft, unreleased):
 - Workload: transport equivalence and a declared CICS topology (1.1); z/OS-against-Linux B2 sorts labelled whole-stack (1.3); accelerator evidence and equal output quality (1.4); scale factors with a cache-residency rule, and a defined request stream and loaded data (1.5); a request profile with bookkeeping steps and TLS, and data variants with a live database in two labelled forms (1.8); the Db2 variant in scope, IMS and MQ later (5).
 - Run rules: at least 6 repeats over at least three boots or IPLs (4.1); confinement in place of pinning, with Z partition rules (4.4); a manifest for every node and driver host (4.5); the load generator, refusals, equal guarantees, the order of reporting, the run registry, the tuning log, storage class and acceptance tests, the statistics plan, accounting validation and tuning parity (4.9-4.18).
 - Methods: a load model with open-loop arrivals, a persistent connection pool, one timeout per series, throughput counted in committed requests, decision and past-saturation points, a per-repeat knee and default parameters (7); a single-writer scale-out tier with a declared availability design and one scaling-limit test for both sides (9); CPU counted on one basis on both sides, the PR/SM view for every Z partition, with workload characterisation (3; docs/CPU-ACCOUNTING.md); no MIPS equivalence (3).
-- Scenario: an exploratory business-day scenario: one day compressed in time, with a daily arrival curve and two peaks, sign-on during the run, card authorizations through a message queue and an HTTP front door, a cut-off and clearing file, the night's jobs in CardDemo's own schedule order with a deadline at the next open, and checks over the whole day, with a month series of consecutive days as a labelled form; MQ and CardDemo's credit card authorization feature come into scope for it, with pending authorizations moved out of IMS and IMS as shipped kept as a z/OS-only variant (11; 1.8.3, 1.8.4, 5).
+- Scenario: an exploratory business-day scenario: one day compressed in time, with a daily arrival curve and two peaks, sign-on during the run, card authorizations through a message queue and an HTTP front door, a cut-off and clearing file, the night's jobs in CardDemo's own schedule order with a deadline at the next open, a night batch-scoring step with the accelerated extension, and checks over the whole day, with a month series of consecutive days as a labelled form; MQ and CardDemo's credit card authorization feature come into scope for it, with pending authorizations moved out of IMS and IMS as shipped kept as a z/OS-only variant (11; 1.8.3, 1.8.4, 5).
 - HYPOTHESES.md is unchanged. Entry 1 of docs/HYPOTHESES-ADDENDUM.md (tag omb-v0.4.0-prereg; registration status in docs/REGISTRY.md) records the change of comparison basis and names the scoring configurations.
 
 ## 1. Workload
@@ -1188,7 +1188,8 @@ intended send times.
   comparison". No result from a licensed queue manager is published until its terms have been checked (section 10,
   precondition 3).
 - **The accelerated extension (1.4)** applies as written: every authorization is scored by the fraud model, each
-  bill payment is signed, and statements are compressed. Every day is reported with and without it (1.4).
+  bill payment is signed, and statements are compressed. With the extension, the night also scores the day's
+  transactions in batches (11.4, step 4). Every day is reported with and without it (1.4).
 
 ### 11.4 Cut-off and the night
 - **The clearing file.** At 22:00 the driver writes the day's clearing file: one record in the layout of CardDemo's
@@ -1204,18 +1205,29 @@ intended send times.
   2. purge expired pending authorizations, adjusting the available credit of unmatched ones (CBPAUP0J; its expiry
      parameter, 5 days by default, is recorded);
   3. post the clearing file, with rejects to the rejects file (POSTTRAN, B1);
-  4. back up the transaction file to a new generation and reset it (TRANBKP);
-  5. calculate interest (INTCALC, B1);
-  6. sort and merge the backup and the interest transactions back into the transaction file (COMBTRAN: DFSORT on
+  4. score the day's transactions in batches (proposed), with the accelerated extension only (1.4): the fraud model
+     of 1.4 scores every transaction posted in step 3, in batches of a declared size, the same on both sides
+     (proposed: 256), through the same library call as the online path. It writes a score file with one record per
+     transaction, and a review file of the transactions scored above a published threshold. It changes no business
+     data. In plain mode it runs the same portable build with the accelerator paths masked, as 1.4 sets out;
+  5. back up the transaction file to a new generation and reset it (TRANBKP);
+  6. calculate interest (INTCALC, B1);
+  7. sort and merge the backup and the interest transactions back into the transaction file (COMBTRAN: DFSORT on
      z/OS, the port's sort on Linux, under the sort rules of B2 in 1.3);
-  7. create statements (CREASTMT, B1);
-  8. archive: compress the closed statements and transactions (B3);
-  9. open the files to online (OPENFIL), in the window-closed form only.
+  8. create statements (CREASTMT, B1);
+  9. archive: compress the closed statements and transactions (B3);
+  10. open the files to online (OPENFIL), in the window-closed form only.
 
   The fixed waits in the shipped schedules (WAITSTEP, a 36-second wait) are left out, and the text-to-PDF step stays
   out of scope with the other additional JCL utilities (1.8.4). An **ordinary night** is a labelled variant: steps 1
-  to 3, and 9, the daily chain of CardDemo.ca7. The transaction file is not backed up and reset on an ordinary night,
-  so that in a month series (11.9) it holds the month's transactions until the month-end night.
+  to 3 and 10, the daily chain of CardDemo.ca7, with step 4 when the extension is on. The transaction file is not
+  backed up and reset on an ordinary night, so that in a month series (11.9) it holds the month's transactions until
+  the month-end night.
+- **Why the night scores in batches.** Online, each transaction is scored alone, at batch size 1 (1.4). The night's
+  step scores a whole day's transactions at once, which is how the accelerators on both sides do the most work per
+  call: on IBM Z the on-chip AI accelerator, on x86 the processor's AVX-512 or AMX paths. A labelled variant,
+  **"batch-size sweep"**, runs step 4 at batch sizes 1, 32, 256 and 2048 (proposed), one size per repeat, so that
+  the effect of batching is shown on each side.
 - **How the night runs.** The jobs run under a scheduler that enforces the chain's dependencies: on z/OS, a declared
   scheduler or the kit's own job chain; on Linux, the kit's job chain or a declared scheduler. The chain is the same
   on both sides. A scheduler that runs on the system under test is counted with it. Each job starts when its
@@ -1227,7 +1239,7 @@ intended send times.
 ### 11.5 Forms and labelled variants
 Every business-day result names its form and every variant it uses. A comparison pairs only results that match in
 all of them, as well as in the items of 4.11.
-- **Window closed,** as CardDemo ships it: the files are closed to online for the night's jobs (steps 1 and 9 of
+- **Window closed,** as CardDemo ships it: the files are closed to online for the night's jobs (steps 1 and 10 of
   11.4). Screen operations offer nothing in the window, and every authorization that arrives between the close and
   the open goes through the message queue, where it waits. The authorization transaction is stopped for the window
   by a declared step and started again at the open, because CardDemo's file close does not stop it. Nothing is
@@ -1253,7 +1265,9 @@ all of them, as well as in the items of 4.11.
   output is deterministic: a short request stream that covers every phase, channel, request kind and night job. Its
   outputs (posted transactions, rejects, balances, interest, statements, purged authorizations and the clearing
   file) are identical on every platform, track, form and variant; IMS as shipped must match on business output.
-  Compressed files are compared decompressed (1.5).
+  Compressed files are compared decompressed (1.5). The night's score and review files are not held to identity,
+  because numeric formats differ (1.4): the share of transactions that both sides place on the same side of the
+  threshold is reported.
 - **After every measured day:**
   - the invariant check of 1.8.5, over the online day;
   - **clearing:** every authorization the driver saw approved appears exactly once in the clearing file, and every
@@ -1263,7 +1277,8 @@ all of them, as well as in the items of 4.11.
   - **queues:** every request put is answered exactly once, listed as got but not answered (11.3), or still on the
     queue at the end, which is reported;
   - **statements:** each account's statement totals equal its posted transactions;
-  - **sign-on:** the sign-ons equal the principals that the request stream activates.
+  - **sign-on:** the sign-ons equal the principals that the request stream activates;
+  - **batch scoring:** with the extension, every transaction posted that night is scored exactly once.
 - A day that fails a check is invalid, and is kept and reported (FDR section 6), as in 1.8.5.
 
 ### 11.7 What a business day reports
@@ -1273,6 +1288,9 @@ all of them, as well as in the items of 4.11.
   declared configuration that runs the day is the scenario's sizing figure, given in each side's own units (8.7).
 - **Window margin** per repeat, with its mean and 95% interval; each night job's elapsed time and CPU, and the
   critical path.
+- **Batch scoring,** with the extension: the scoring step's elapsed time, CPU by engine type, scores per second and
+  the batch size, beside the online scoring cost per transaction, with the evidence that the accelerator ran (1.4),
+  the numeric format on each side and the size of the review file.
 - **Service by phase and channel:** for each business hour and each channel, the offered and achieved rates and the
   latency figures of 7.6. In the window-closed form, also the authorizations queued through the window, the time to
   drain the queue after the open, and the longest wait answered.
@@ -1304,6 +1322,7 @@ all of them, as well as in the items of 4.11.
 | Pending authorizations loaded | seven days' volume, ages spread evenly |
 | Expiry for the purge | 5 days (CardDemo's default) |
 | Night | month-end (11.4) |
+| Night batch scoring | with the extension only; batches of 256; the review threshold published in the run plan |
 | Forms | window open and window closed, each reported |
 | Node loss (variant) | 12:00 business time |
 | Repeats | as 7.5: at least 6, over at least 3 boots or IPLs |
