@@ -15,7 +15,8 @@ Spec v0.4.0 (draft, unreleased).
 - A business-day scenario, exploratory, with no registered prediction and no headline result: one day compressed in
   time, with a daily arrival curve and two peaks, sign-on during the run, card authorizations through a message
   queue and an HTTP front door, a cut-off and clearing file, the night's jobs in CardDemo's own schedule order with a
-  deadline at the next open, window-open and window-closed forms, checks over the whole day, and what a day reports
+  deadline at the next open, window-open and window-closed forms, a month series of 28 consecutive days with a
+  published ground-truth file, checks over the whole day, and what a day reports
   (window margin, service by phase and channel, CPU per business day, peak to average). MQ and CardDemo's credit card
   authorization feature come into scope for this scenario only, with pending authorizations moved out of IMS and IMS
   as shipped kept as a z/OS-only variant (SPEC 11; 1.8.3, 1.8.4, 5).

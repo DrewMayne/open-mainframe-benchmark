@@ -12,7 +12,7 @@
 | M6 | Peer-reviewed reproducibility: submit the report and kit for artifact evaluation (e.g. ACM ICPE), so that independent reviewers re-run it | planned |
 | M7 | Open cost model: a separate report in which every cost assumption is a visible, editable input, fed by the measured ratios. No hidden utilisation or licence assumptions | planned (later) |
 | Modules | Optional modules derived from industry-standard benchmark material: in preparation, published only once the benchmark owners' permission is in place | withdrawn |
-| Day | Business-day scenario (SPEC 11), exploratory: the daily curve, sign-on during the run, the message-queue and HTTP authorization channels, the clearing file, the night's job chain and the day checks in the kit; a pilot before any prediction about it is registered | notes (SPEC 11) |
+| Day | Business-day scenario (SPEC 11), exploratory: the daily curve, sign-on during the run, the message-queue and HTTP authorization channels, the clearing file, the night's job chain, the day checks and the month series in the kit; a pilot before any prediction about it is registered | notes (SPEC 11) |
 | T1 | Pricing appendix and energy section of the FDR, applied on x86 | notes (docs/FDR-TEMPLATE.md section 8; docs/methods/energy.md) |
 | Stretch | An audited run of an actual TPC benchmark on Z and x86, as a separately sponsored effort with a TPC-certified auditor | planned (needs a sponsor) |
 
@@ -33,6 +33,7 @@ We need s390x and z/OS time on platforms whose terms allow benchmarking **and** 
 - **The Java track's keyed store:** what keeps it portable and fair across x86, Linux on Z and z/OS (e.g. an embedded key-value store, or JDBC to PostgreSQL / Db2)?
 - **Transaction mix weights** for the online set.
 - **The business day (SPEC 11):** are the proposed curve, peaks, screen-to-authorization split and overnight rate
-  realistic for a card issuer, and is a month-end night the right default?
+  realistic for a card issuer, and is a month-end night the right default? For the month series: is 28 days the
+  right length, and what should a weekend look like?
 - **The AI model for the scoring step:** a public fraud model and dataset (candidates: the IBM LSTM fraud and TabFormer models).
 - **Fair x86 accelerator coverage** on consumer hardware without QAT or AMX.

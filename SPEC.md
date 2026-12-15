@@ -19,7 +19,7 @@ Changes in v0.4.0 (draft, unreleased):
 - Workload: transport equivalence and a declared CICS topology (1.1); z/OS-against-Linux B2 sorts labelled whole-stack (1.3); accelerator evidence and equal output quality (1.4); scale factors with a cache-residency rule, and a defined request stream and loaded data (1.5); a request profile with bookkeeping steps and TLS, and data variants with a live database in two labelled forms (1.8); the Db2 variant in scope, IMS and MQ later (5).
 - Run rules: at least 6 repeats over at least three boots or IPLs (4.1); confinement in place of pinning, with Z partition rules (4.4); a manifest for every node and driver host (4.5); the load generator, refusals, equal guarantees, the order of reporting, the run registry, the tuning log, storage class and acceptance tests, the statistics plan, accounting validation and tuning parity (4.9-4.18).
 - Methods: a load model with open-loop arrivals, a persistent connection pool, one timeout per series, throughput counted in committed requests, decision and past-saturation points, a per-repeat knee and default parameters (7); a single-writer scale-out tier with a declared availability design and one scaling-limit test for both sides (9); CPU counted on one basis on both sides, the PR/SM view for every Z partition, with workload characterisation (3; docs/CPU-ACCOUNTING.md); no MIPS equivalence (3).
-- Scenario: an exploratory business-day scenario: one day compressed in time, with a daily arrival curve and two peaks, sign-on during the run, card authorizations through a message queue and an HTTP front door, a cut-off and clearing file, the night's jobs in CardDemo's own schedule order with a deadline at the next open, and checks over the whole day; MQ and CardDemo's credit card authorization feature come into scope for it, with pending authorizations moved out of IMS and IMS as shipped kept as a z/OS-only variant (11; 1.8.3, 1.8.4, 5).
+- Scenario: an exploratory business-day scenario: one day compressed in time, with a daily arrival curve and two peaks, sign-on during the run, card authorizations through a message queue and an HTTP front door, a cut-off and clearing file, the night's jobs in CardDemo's own schedule order with a deadline at the next open, and checks over the whole day, with a month series of consecutive days as a labelled form; MQ and CardDemo's credit card authorization feature come into scope for it, with pending authorizations moved out of IMS and IMS as shipped kept as a z/OS-only variant (11; 1.8.3, 1.8.4, 5).
 - HYPOTHESES.md is unchanged. Entry 1 of docs/HYPOTHESES-ADDENDUM.md (tag omb-v0.4.0-prereg; registration status in docs/REGISTRY.md) records the change of comparison basis and names the scoring configurations.
 
 ## 1. Workload
@@ -1095,7 +1095,7 @@ processor time on each side.
   accelerated extension (1.4), the request profiles and data variants (1.8), the load model (7) and the declared
   configurations (8.2). It adds a daily arrival curve, sign-on during the run, CardDemo's credit card authorization
   feature with two arrival channels, a cut-off with a clearing file, the night's jobs with a deadline, and checks
-  over the whole day.
+  over the whole day. A month series (11.9) runs such days back to back, without reloading between them.
 - A business-day result is never described with another benchmark's name (section 6).
 
 ### 11.2 The day
@@ -1213,8 +1213,9 @@ intended send times.
   9. open the files to online (OPENFIL), in the window-closed form only.
 
   The fixed waits in the shipped schedules (WAITSTEP, a 36-second wait) are left out, and the text-to-PDF step stays
-  out of scope with the other additional JCL utilities (1.8.4). An **ordinary night** (steps 1 to 4, and 9) is a
-  labelled variant.
+  out of scope with the other additional JCL utilities (1.8.4). An **ordinary night** is a labelled variant: steps 1
+  to 3, and 9, the daily chain of CardDemo.ca7. The transaction file is not backed up and reset on an ordinary night,
+  so that in a month series (11.9) it holds the month's transactions until the month-end night.
 - **How the night runs.** The jobs run under a scheduler that enforces the chain's dependencies: on z/OS, a declared
   scheduler or the kit's own job chain; on Linux, the kit's job chain or a declared scheduler. The chain is the same
   on both sides. A scheduler that runs on the system under test is counted with it. Each job starts when its
@@ -1237,6 +1238,7 @@ all of them, as well as in the items of 4.11.
   The overnight authorizations, on both channels, are held to L beside the night's jobs. This form shows online
   response while batch runs.
 - **Month-end night** (the default) or **ordinary night** (11.4).
+- **A single day** (the default) or **a month series** (11.9).
 - **Platform sign-on** (11.3).
 - **IMS as shipped** (z/OS only; disclosed, never paired) (11.3).
 - **Queue manager form** A or B (11.3).
@@ -1305,5 +1307,52 @@ all of them, as well as in the items of 4.11.
 | Forms | window open and window closed, each reported |
 | Node loss (variant) | 12:00 business time |
 | Repeats | as 7.5: at least 6, over at least 3 boots or IPLs |
+| Month series (form) | 28 days from a Wednesday, the last night a month-end night; at least 3 series (11.9) |
+| Weekend curve (month series) | the weekday shares × 0.6 from 06:00 to 22:00, split 20 : 80; the night unchanged |
+
+### 11.9 Month series (proposed)
+A month series runs business days back to back from one fresh load, with no reload between them, so that the data
+carry forward from day to day as they do in production: posted transactions accumulate, pending authorizations age
+and are purged, and the month's statements are produced on its last night. It also leaves a record with daily, weekly
+and monthly patterns whose true shape is published with it, so that its raw data (4.6) can be used to test methods
+that find such patterns in performance records.
+- **The calendar (proposed).** 28 consecutive business days, so that each day of the week appears four
+  times, starting on a Wednesday, so that the last day is a Tuesday. Every night is an ordinary night (11.4) except
+  the last, which is a month-end night. The calendar is published in the run plan. A seven-day series that ends on a
+  month-end night is a labelled shorter variant, **"business week"**.
+- **Weekdays and weekends.** Weekdays follow the curve of 11.2. Saturdays and Sundays follow a weekend curve
+  published in the run plan (proposed: the weekday shares multiplied by 0.6 in every hour from 06:00 to 22:00, with
+  screen operations and authorizations split 20 : 80; the night unchanged).
+- **One clock.** The business clock runs without a pause from the first open to the open after the last night, at
+  the compression of 11.2, and the arrival schedule is generated once for the whole series from the series' seed
+  (7.1). The pre-open period (11.2) comes before the first day only, and pending authorizations are loaded before the
+  first day only. Sign-on, the clearing file and the night's chain happen every day, as in 11.3 and 11.4.
+- **A late night.** A night that ends after 06:00 does not move the next day: its requests arrive on schedule. A late
+  night therefore shows at the next open as screen operations that fail on closed files (window closed) or as slower
+  responses (window open), and as authorizations that wait longer on the queue. These count in the next day's
+  figures, and the series goes on.
+- **Growth.** The scale factor is the first morning's. The transaction file grows by the month's posted volume until
+  the month-end night backs it up and rebuilds it, and its size at each open is reported.
+- **Checks.** The checks of 11.6 apply to every day: on the driver's records, and on counts and checksums that a
+  declared step takes at the end of each night, counted against the night. The statements check runs on the
+  month-end night, over the whole month. The golden script (1.0) gains a short series at S = 1 (proposed: three
+  days, the last with a month-end night), run serially, whose output is identical on every platform. A series with a
+  day that fails a check is invalid, and is kept and reported.
+- **What it reports.** Every day of the series is reported as in 11.7, labelled with its day number, its kind of day
+  and its kind of night. For the series as a whole:
+  - the days that ran the day, and whether every day did;
+  - the window margin of every night, with the smallest and the day it fell on;
+  - each night's elapsed time and CPU against the day number, which shows the effect of growth;
+  - CPU per business day by kind of day, and the month-end night beside the mean ordinary night;
+  - the peak to average over the whole series.
+- **The ground-truth file,** published with the raw data: the calendar; each business hour's offered rate and split,
+  day by day; each request's intended send time and kind, from the seed; each night job's start and end; and any
+  variant event, such as a node loss (11.5). Each entry is given in real time and in business time, so that every
+  record either side collected can be matched to what was offered. At the default compression, the one-minute
+  CPU-accounting interval (7.5) gives four samples per business hour.
+- **Repeats.** The days of one series depend on each other, so they are never treated as repeats of a day, and a
+  series figure is never pooled with single-day results. A series result needs at least three series (proposed), each
+  from its own fresh load and its own boot or IPL; a figure from fewer than six series says so (4.1). At the default
+  compression a 28-day series lasts about 45 hours, and a business week about 11.
 
 Trademarks used in this specification are listed in [NOTICE](NOTICE).
