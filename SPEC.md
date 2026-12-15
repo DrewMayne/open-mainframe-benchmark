@@ -2,7 +2,7 @@
 
 Status: draft for comment. Items marked **(proposed)** are not yet decided. A fact marked **(verify)** has not yet been checked against a source read for this specification, and every such mark is resolved, or the fact removed, before the version is released. In this repository, "SPEC n" means section n of this file, not the Standard Performance Evaluation Corporation.
 
-Terms used throughout: a **scored run** is a run that scores a registered hypothesis, in the scoring configuration named for it (docs/HYPOTHESES-ADDENDUM.md); a **counted run** is a scored run, or a run that gives an equal-service or scale-out result; a **counted series** is a series of counted runs; a **pilot run** is a run made before a registration to estimate variance, which scores nothing (section 10). A **headline result** is defined in section 10.
+Terms used throughout: a **scored run** is a run that scores a registered hypothesis, in the scoring configuration named for it (docs/HYPOTHESES-ADDENDUM.md); a **counted run** is a scored run, or a run that gives an equal-service, scale-out or business-day result; a **counted series** is a series of counted runs; a **pilot run** is a run made before a registration to estimate variance, which scores nothing (section 10). A **headline result** is defined in section 10.
 
 Version numbers follow semantic versioning:
 results always name the spec version and track they ran against.
@@ -19,6 +19,7 @@ Changes in v0.4.0 (draft, unreleased):
 - Workload: transport equivalence and a declared CICS topology (1.1); z/OS-against-Linux B2 sorts labelled whole-stack (1.3); accelerator evidence and equal output quality (1.4); scale factors with a cache-residency rule, and a defined request stream and loaded data (1.5); a request profile with bookkeeping steps and TLS, and data variants with a live database in two labelled forms (1.8); the Db2 variant in scope, IMS and MQ later (5).
 - Run rules: at least 6 repeats over at least three boots or IPLs (4.1); confinement in place of pinning, with Z partition rules (4.4); a manifest for every node and driver host (4.5); the load generator, refusals, equal guarantees, the order of reporting, the run registry, the tuning log, storage class and acceptance tests, the statistics plan, accounting validation and tuning parity (4.9-4.18).
 - Methods: a load model with open-loop arrivals, a persistent connection pool, one timeout per series, throughput counted in committed requests, decision and past-saturation points, a per-repeat knee and default parameters (7); a single-writer scale-out tier with a declared availability design and one scaling-limit test for both sides (9); CPU counted on one basis on both sides, the PR/SM view for every Z partition, with workload characterisation (3; docs/CPU-ACCOUNTING.md); no MIPS equivalence (3).
+- Scenario: an exploratory business-day scenario: one day compressed in time, with a daily arrival curve and two peaks, sign-on during the run, card authorizations through a message queue and an HTTP front door, a cut-off and clearing file, the night's jobs in CardDemo's own schedule order with a deadline at the next open, and checks over the whole day; MQ and CardDemo's credit card authorization feature come into scope for it, with pending authorizations moved out of IMS and IMS as shipped kept as a z/OS-only variant (11; 1.8.3, 1.8.4, 5).
 - HYPOTHESES.md is unchanged. Entry 1 of docs/HYPOTHESES-ADDENDUM.md (tag omb-v0.4.0-prereg; registration status in docs/REGISTRY.md) records the change of comparison basis and names the scoring configurations.
 
 ## 1. Workload
@@ -189,7 +190,9 @@ directly.
 For every request, in this order:
 1. **Authenticate:** validate the session token sent with the request (proposed: a 32-byte random token carrying
    an HMAC-SHA256 tag, checked with the same key length on both sides), and look up the session record. Sessions
-   are created before the run and stay valid for its whole length; there is no sign-on during the run.
+   are created before the run and stay valid for its whole length; there is no sign-on during the run, except in
+   the business-day scenario, where a principal's first request of the day is a sign-on that creates its session
+   (11.3).
 2. **Count:** update the requesting client's counters for fixed one-second and one-minute windows, and compare them
    with the client's limits. The window a request falls in is taken from its **intended send time** (7.1), which
    the driver sends with the request, never from the server's clock, so the counts depend only on the seeded
@@ -290,8 +293,9 @@ Management feature that keeps transaction type reference data in Db2, a credit c
 IMS, Db2 and MQ together, an account extraction feature that uses MQ and VSAM, and additional JCL utilities (FTP,
 text-to-PDF conversion, Db2 and IMS DB load and unload, and the internal reader) (CardDemo README, "Optional
 Features"). D-live moves the base application's data into the database through the data adapter. The Transaction
-Type Management feature is not in the first online set. The authorization and account extraction features and the
-additional JCL utilities stay out of scope with IMS and MQ (section 5).
+Type Management feature is not in the first online set. The credit card authorization feature is in scope in the
+business-day scenario only (section 11), with MQ, and with its pending authorizations moved out of IMS (11.3). The
+account extraction feature and the additional JCL utilities stay out of scope (section 5).
 
 #### 1.8.5 Golden check and invariant check
 **The golden check** (1.0) runs the golden script serially, so its output is deterministic. Under P1 it also checks:
@@ -388,7 +392,7 @@ A run that fails the invariant check is invalid, and is kept and reported (FDR s
 2. **Load modes:** closed loop for capacity. Open loop at 50, 70, 90, 100, 110 and 120% of measured capacity for the degradation curve. Open-loop load, timeouts, the sustained-rate test and the equal-service procedure follow sections 7 and 8.
 3. **Batch alongside online:** the measured window must span whole batch cycles, or be synchronised to the cycle start. A window that samples only one phase of a batch job biases the result; we found this in our own pilot.
    On z/OS, CardDemo as shipped does not run batch and online together: its batch sequence first closes the files in CICS (CLOSEFIL), its main VSAM clusters are SHAREOPTIONS(2 3), all 18 programs are CONCURRENCY(QUASIRENT), and all 8 files are STRINGS(1) and RECOVERY(NONE). Running both together there needs a way for batch to share the files with CICS: either VSAM record-level sharing (RLS), which needs a coupling facility (and Transactional VSAM, a separately priced feature, if the files are made recoverable), or batch file access routed through CICS (the external CICS interface, EXCI); threadsafe program definitions or several CICS regions; and string and buffer tuning. These changes are part of the z/OS configuration and are disclosed with it (docs/PORTING-zOS.md).
-4. **Confinement and partition rules,** for every counted run (a run that scores a registered hypothesis, or that gives an equal-service or scale-out result): on x86, the system under test runs in a cpuset that holds all its processes, in one NUMA node, with device interrupts and packet steering directed to the same cores, and the confinement is verified for every run (8.2); on Linux on Z, Linux runs directly in an LPAR with exactly the counted IFLs online, and its processes in a cpuset; on z/OS, the partition runs only the system under test (8.2); Z engines are dedicated, or shared under the capping and entitlement rule of 8.2, with no System Recovery Boost period active and Intelligent Resource Director management off. The neighbour state is the same on both sides (8.2). The frequency governor, the x86 frequency cap (the part's sustained all-core frequency for counted series, 8.2) and SMT are fixed and recorded.
+4. **Confinement and partition rules,** for every counted run (a run that scores a registered hypothesis, or that gives an equal-service, scale-out or business-day result): on x86, the system under test runs in a cpuset that holds all its processes, in one NUMA node, with device interrupts and packet steering directed to the same cores, and the confinement is verified for every run (8.2); on Linux on Z, Linux runs directly in an LPAR with exactly the counted IFLs online, and its processes in a cpuset; on z/OS, the partition runs only the system under test (8.2); Z engines are dedicated, or shared under the capping and entitlement rule of 8.2, with no System Recovery Boost period active and Intelligent Resource Director management off. The neighbour state is the same on both sides (8.2). The frequency governor, the x86 frequency cap (the part's sustained all-core frequency for counted series, 8.2) and SMT are fixed and recorded.
 5. **A manifest per run:** for every node or partition of the system under test and every driver host, the CPU model and machine type, core and thread counts, memory, OS and kernel, compiler and library versions and configuration switches; and the git commit of the kit. It also records the platform state that decides results: on x86, the firmware and CPU microcode versions, the power profile, the memory population per channel and its speed, the NUMA mode (for example sub-NUMA clustering or NPS); on every Linux node, x86 and Linux on Z, the state of the CPU vulnerability mitigations (`/sys/devices/system/cpu/vulnerabilities/`); on Z, the CPC's microcode driver and bundle level; on z/OS, the system parameter members in force (for example IEASYSxx, IEAOPTxx, LOADxx, IFAPRDxx and CLOCKxx), the maintenance level, the CICS system initialisation overrides and an extract of its resource definitions, an export of the WLM service definition, and the Db2 subsystem parameters, in machine-readable form.
 6. **Raw output:** every raw file is kept and published with the results.
 7. **Pre-registration:** a hypothesis file entry exists, committed, before the first run that tests it.
@@ -486,7 +490,7 @@ A run that fails the invariant check is invalid, and is kept and reported (FDR s
 
 ## 5. Out of scope
 - Audited or official benchmark status (TPC/SPEC). Results are research results. This kit is not a TPC benchmark, and results must not be presented as TPC results or described with TPC benchmark names. A separately sponsored, audited run of an actual TPC benchmark is listed as a stretch goal in ROADMAP.md.
-- IMS and MQ variants of CardDemo (later, possibly). The Db2 variant is in scope as the live-database variant (1.8.4); CardDemo's optional components that need IMS or MQ stay out of scope with them.
+- IMS and MQ variants of CardDemo (later, possibly), except as the business-day scenario uses them (section 11): there, MQ carries card authorization requests and replies, CardDemo's credit card authorization feature runs with its pending authorizations moved out of IMS, and IMS as shipped is a disclosed z/OS-only variant (11.3). The Db2 variant is in scope as the live-database variant (1.8.4); CardDemo's other optional components that need IMS or MQ stay out of scope with them.
 
 ## 6. Benchmark materials from third parties
 To stay within other benchmark owners' terms:
@@ -1064,7 +1068,7 @@ met", followed by the list of those not met.
 | 2. A sanctioned platform | The project has no IBM Z or LinuxONE system whose terms allow benchmarking and publishing results (docs/platforms.md). | For every machine in the result, the written permission of its owner to benchmark it and publish the results, recorded in FDR 9. |
 | 3. Licence terms checked | The licence terms of the programs a run would use have not been checked for conditions on benchmarking or publishing results. | For every licensed program in the run, on both sides (IBM's and any other vendor's: for example z/OS, CICS TS, Db2, Enterprise COBOL, a Java runtime, a commercial Linux distribution, a hypervisor or a vendor accelerator library), its terms checked and the outcome recorded in FDR 9. A configuration whose publication a term forbids, or makes conditional on something the run does not meet, is not published. |
 | 4. An independent reproduction | No one has re-run anything from this specification. | A reproduction by a team independent of the maintainer (neither the maintainer nor anyone working under the maintainer's direction), from the published kit and run plan, on its own x86 hardware and on the same or an equivalent Z machine (the same machine type, engine type and count, engine mode and capacity setting), published with its own FDR. A figure to be called a headline is reproduced when the 90% interval of the difference between the reproduction's estimate and the original's (Welch for means, Fieller for ratios, the percentile bootstrap for derived quantities, over both sets of runs) lies within ±10% (proposed) of the original estimate. A registered verdict to be called a headline must be the same verdict in the reproduction. A figure or verdict that does not reproduce is not a headline, and the difference is reported. |
-| 5. External pre-registration | The hypotheses are timestamped only by git history. | The signed tag `omb-v0.4.0-prereg` and its archive deposit with a DOI, recorded in docs/REGISTRY.md, with an archive creation time before the first counted kit run (4.7); the machine registry entries of every machine in the result, made before any kit run on it; the run registry and tuning logs of every series behind the result (4.13, 4.14). For an equal-service or scale-out result, a prediction about it registered in the same way before its first kit run (section 8). |
+| 5. External pre-registration | The hypotheses are timestamped only by git history. | The signed tag `omb-v0.4.0-prereg` and its archive deposit with a DOI, recorded in docs/REGISTRY.md, with an archive creation time before the first counted kit run (4.7); the machine registry entries of every machine in the result, made before any kit run on it; the run registry and tuning logs of every series behind the result (4.13, 4.14). For an equal-service, scale-out or business-day result, a prediction about it registered in the same way before its first kit run (section 8). |
 | 6. A pilot and a power analysis | No pilot has been run and no power analysis made. | Before the tag `omb-v0.4.0-prereg`: a pilot of at least 6 runs over at least 3 boots or IPLs (proposed) on each side, at one point of each measurand, entered in the run registry as kind "pilot", scoring nothing and published; and, from it, a power analysis recorded in the addendum entry: for every claim, its Holm-adjusted level, the repeat count, and the smallest distance from the predicted region's boundary that the claim resolves with 80% probability (proposed) at that count (docs/REGISTRY.md, section 2). Every DIFFERS verdict is quoted with that power statement. |
 
 Results produced before the preconditions hold are published under the run rules, labelled "preliminary", and they
@@ -1072,5 +1076,234 @@ stay preliminary. Preconditions 2 and 3 are never waived: no result, preliminary
 without its owner's written permission to benchmark it and publish the results, or from a licensed program whose
 terms have not been checked. Only the independent reproduction (precondition 4) necessarily comes after the result it
 reproduces.
+
+## 11. Business-day scenario (proposed)
+
+### 11.1 Purpose and status
+The points of sections 7 to 9 hold one offered rate steady for a measured window. A business day does not: load
+rises to peaks and falls away, the online day ends at a cut-off, the night's batch must finish before the next day
+opens, and card activity keeps arriving through the night. This scenario runs one such day of the base application,
+compressed in time, from one morning's open to the next. It reports whether each configuration runs the whole day
+within its latency bounds and its batch window, how much time the night leaves, and what one business day costs in
+processor time on each side.
+- It is **exploratory**, like section 8: no prediction about it is registered, it scores no registered hypothesis,
+  and no business-day result is a headline result until a prediction about it has been registered after a pilot
+  (section 10, preconditions 5 and 6). Every FDR reports its registered verdicts first (4.12).
+- A business-day run is a counted run: confinement and partition rules (4.4, 8.2), the same guarantees on both sides
+  (4.11), the run registry and the tuning log (4.13, 4.14) all apply.
+- It is built from parts the specification already has: the online set (1.2), the batch suite (1.3), the
+  accelerated extension (1.4), the request profiles and data variants (1.8), the load model (7) and the declared
+  configurations (8.2). It adds a daily arrival curve, sign-on during the run, CardDemo's credit card authorization
+  feature with two arrival channels, a cut-off with a clearing file, the night's jobs with a deadline, and checks
+  over the whole day.
+- A business-day result is never described with another benchmark's name (section 6).
+
+### 11.2 The day
+- **Business time.** The day runs on a business clock of 24 business hours, from 06:00 to 06:00 the next day,
+  compressed by a factor fixed in the run plan and the same on both sides (proposed: 4 real minutes per business
+  hour, so that the day lasts 96 minutes). Results at different factors are never paired. Compression applies to the
+  arrival schedule only: every program runs at its own speed, so the night's jobs have the real length of the
+  compressed night to finish in.
+- **Phases (proposed):**
+  1. **Open, 06:00-07:00.** Online opens for screen operations. Principals sign on (11.3) and the day's first
+     screen requests arrive beside the authorizations.
+  2. **Day, 07:00-22:00.** Screen operations and card authorizations arrive along the daily curve below, with two
+     peaks.
+  3. **Cut-off, 22:00.** Screen operations stop. The driver delivers the day's clearing file (11.4), and the night
+     starts.
+  4. **Night, 22:00-06:00.** The night's jobs run in their dependency order (11.4) while authorizations keep
+     arriving at the overnight rate. The last job must end before 06:00.
+  5. **Next open, 06:00.** The next day's first requests arrive, and the day's checks run (11.6).
+- **The daily curve (proposed).** The offered rate in each business hour is a stated share of the day's peak rate
+  R_peak, constant within the hour:
+
+| Business hours | Phase | Share of R_peak | Screen operations : authorizations |
+| --- | --- | --- | --- |
+| 06:00-07:00 | Open | 0.2 | 50 : 50, sign-ons first |
+| 07:00-11:00 | Day | 0.6 | 50 : 50 |
+| 11:00-13:00 | Day, first peak | 1.0 | 50 : 50 |
+| 13:00-16:00 | Day | 0.7 | 50 : 50 |
+| 16:00-19:00 | Day, second peak | 1.0 | 40 : 60 |
+| 19:00-22:00 | Day | 0.4 | 30 : 70 |
+| 22:00-06:00 | Night | 0.05 | authorizations only |
+
+The curve, the split and R_peak are published in the run plan. Arrivals follow 7.1, with a rate that changes at each
+business-hour boundary: a Poisson process at the curve's rate, generated once from the repeat's arrival seed
+(proposed: by thinning a Poisson process at R_peak), so that both sides receive the same requests at the same
+intended send times.
+
+- **Peak rate.** R_peak is set from both sides, never from one: a declared fraction (proposed: 80%) of the lower of
+  the two calibration knees found as in 8.1, with the first peak's split as the transaction mix.
+- **Volume and data.** The data are loaded at a stated scale factor (1.5); a paired series uses the memory-resident
+  S (proposed). The day's volume follows from the curve and R_peak, and is reported as requests per account per
+  business day. The generator also loads pending authorizations for the days before the run (proposed: seven days at
+  the day's authorization volume, with their ages spread evenly), so that the night's purge has expired
+  authorizations to delete.
+- **Before the open.** The system starts from a fresh load (4.1), then runs a pre-open period at the overnight rate
+  (proposed: 10 real minutes), which is not reported. Nothing after 06:00 is excluded as warm-up: a cold morning is
+  part of the day.
+
+### 11.3 Requests and channels
+- **Screen operations.** The online set (1.2), plus the two screens of CardDemo's authorization feature: the pending
+  authorization summary, and the detail screen, on which an operator may mark an authorization as fraud, which
+  writes the fraud table. They use the binary transport of 1.1 and the series' request profile (1.8.1).
+- **Sign-on during the run.** In this scenario a principal's first request of the day is a sign-on, in place of the
+  sessions created before the run (1.8.3, step 1). The sign-on checks the user ID and password as CardDemo's sign-on
+  program does, against the user security file. Under P1 it also creates the principal's session and token (1.8.3);
+  under P0 it checks the credentials only. A session stays valid until the cut-off. Operator principals sign on
+  during the open; customer principals sign on at their first request, whenever it falls. The sign-ons are part of
+  the seeded request stream. A labelled variant, **"platform sign-on"**, verifies the password through the
+  platform's security manager instead (on z/OS, RACF through CICS; on Linux, a declared equivalent with the same
+  password-hashing algorithm and work factor), and records both.
+- **Card authorizations.** CardDemo's credit card authorization feature (app/app-authorization-ims-db2-mq in the
+  CardDemo repository): a request from outside (card number, amount, merchant and the other fields of its request
+  layout) is checked against the card cross-reference and the account, approved or declined by the feature's
+  business rules, answered, and recorded as a pending authorization. The business logic is not changed (1.1).
+  Under P1, authorization requests carry a network principal, generated with the others (1.8.3), that may act on any
+  card. Requests arrive through two channels, in a seeded split fixed in the run plan (proposed: half each):
+  - **Through a message queue,** as CardDemo ships it: the driver puts each request on the request queue, and the
+    reply comes back on the reply queue. The queue manager is declared, with its version. Messages are persistent,
+    and the queue manager's log is forced to stable storage before a put or get returns, the same durability rule
+    as 1.8.4. CardDemo gets the request and puts the reply outside syncpoint; that is kept on both sides, and a
+    request got but not answered is counted and listed (11.6). Latency runs from the intended send time to the
+    reply's arrival at the driver.
+  - **Through an HTTP front door:** the same request as an HTTPS call with the same fields (proposed: a fixed JSON
+    layout published with the kit), handed to the same authorization logic by a thin adapter that belongs to the
+    transport (1.1). On z/OS the front door is named (for example z/OS Connect, which runs in Java, or CICS web
+    support); on Linux, the HTTP server is named. The transport-class rule of 1.1 applies: a front door that runs in
+    Java on one side is paired only with one that runs in Java on the other, or the result is labelled "unequal
+    transport".
+
+  Every channel's connections, the driver's queue manager connections included, are opened before the pre-open
+  period, and none inside the day (7.1). TLS follows 1.8.1 on every channel where the series uses P1.
+- **Pending authorizations.** CardDemo keeps pending authorizations in an IMS database (HIDAM) and fraud cases in a
+  Db2 table. IMS does not run on Linux, so the port keeps the pending authorizations in the store of the data
+  variant (1.8.4): the keyed store in D-file, tables in D-live. Their structure, keys and access paths follow the IMS
+  database, and the change is listed in PORTING.md (1.1). The fraud table moves to the same store. A labelled
+  z/OS-only variant, **"IMS as shipped"**, keeps the IMS database; it has no counterpart on Linux, and it is
+  disclosed and never paired.
+- **Queue manager forms,** named in the FDR like the database forms of 1.8.4: **form A**, the same queue manager
+  product and version on both sides (for example IBM MQ on Linux on Z against IBM MQ on x86 Linux); **form B, whole
+  stack**, IBM MQ for z/OS against IBM MQ or an open-source queue manager on x86 Linux, labelled "whole-stack
+  comparison". No result from a licensed queue manager is published until its terms have been checked (section 10,
+  precondition 3).
+- **The accelerated extension (1.4)** applies as written: every authorization is scored by the fraud model, each
+  bill payment is signed, and statements are compressed. Every day is reported with and without it (1.4).
+
+### 11.4 Cut-off and the night
+- **The clearing file.** At 22:00 the driver writes the day's clearing file: one record in the layout of CardDemo's
+  daily transaction file, which its posting program reads, for each authorization the driver saw approved, mapped
+  from the request's fields by a table published with the kit. It is delivered to the system under test by a
+  declared method (proposed: SFTP from a driver host), and the transfer counts against the night. An authorization
+  that timed out at the driver is not cleared, as a card network would not clear it; its pending authorization
+  stays until the purge.
+- **The night's jobs, in order (proposed; a month-end night).** The order joins CardDemo's shipped schedules
+  (app/scheduler: CardDemo.ca7 and CardDemo.controlm, with daily, weekly and monthly flows) into one dependency
+  chain:
+  1. close the files to online (CLOSEFIL), in the window-closed form only (11.5);
+  2. purge expired pending authorizations, adjusting the available credit of unmatched ones (CBPAUP0J; its expiry
+     parameter, 5 days by default, is recorded);
+  3. post the clearing file, with rejects to the rejects file (POSTTRAN, B1);
+  4. back up the transaction file to a new generation and reset it (TRANBKP);
+  5. calculate interest (INTCALC, B1);
+  6. sort and merge the backup and the interest transactions back into the transaction file (COMBTRAN: DFSORT on
+     z/OS, the port's sort on Linux, under the sort rules of B2 in 1.3);
+  7. create statements (CREASTMT, B1);
+  8. archive: compress the closed statements and transactions (B3);
+  9. open the files to online (OPENFIL), in the window-closed form only.
+
+  The fixed waits in the shipped schedules (WAITSTEP, a 36-second wait) are left out, and the text-to-PDF step stays
+  out of scope with the other additional JCL utilities (1.8.4). An **ordinary night** (steps 1 to 4, and 9) is a
+  labelled variant.
+- **How the night runs.** The jobs run under a scheduler that enforces the chain's dependencies: on z/OS, a declared
+  scheduler or the kit's own job chain; on Linux, the kit's job chain or a declared scheduler. The chain is the same
+  on both sides. A scheduler that runs on the system under test is counted with it. Each job starts when its
+  predecessor ends, never at a fixed clock time.
+- **The deadline.** The night ends when its last job ends. The **window margin** is the time from that moment to the
+  next open at 06:00, in real seconds and in business minutes. A night that ends after 06:00 has missed the window,
+  and by how much is reported.
+
+### 11.5 Forms and labelled variants
+Every business-day result names its form and every variant it uses. A comparison pairs only results that match in
+all of them, as well as in the items of 4.11.
+- **Window closed,** as CardDemo ships it: the files are closed to online for the night's jobs (steps 1 and 9 of
+  11.4). Screen operations offer nothing in the window, and every authorization that arrives between the close and
+  the open goes through the message queue, where it waits. The authorization transaction is stopped for the window
+  by a declared step and started again at the open, because CardDemo's file close does not stop it. Nothing is
+  refused by design (1.8.2): nothing is offered to a closed channel. The authorizations queued through the window
+  are reported apart (11.7) and are not held to L.
+- **Window open:** online stays up through the night, and batch and online share the data as declared in 1.8.4
+  ("Batch alongside online": record-level sharing, batch through EXCI, the port's record locking, or the database).
+  The overnight authorizations, on both channels, are held to L beside the night's jobs. This form shows online
+  response while batch runs.
+- **Month-end night** (the default) or **ordinary night** (11.4).
+- **Platform sign-on** (11.3).
+- **IMS as shipped** (z/OS only; disclosed, never paired) (11.3).
+- **Queue manager form** A or B (11.3).
+- **Loss of a node during the day:** with the availability design of the scale-out tier (9.2), one node or partition
+  of the system under test is stopped abruptly at a stated business time (proposed: 12:00, in the first peak), the
+  same on both sides. It reports the requests that failed, the time until every channel is again within L, and
+  whether the night still ends before the open. It uses the live-database variant, as section 9 does.
+- The request profile, data variant and accelerated-extension mode, as for every result (1.4, 1.8).
+
+### 11.6 Checks
+- **The golden day.** The golden script (1.0) gains a business day at S = 1 (proposed), run serially so that its
+  output is deterministic: a short request stream that covers every phase, channel, request kind and night job. Its
+  outputs (posted transactions, rejects, balances, interest, statements, purged authorizations and the clearing
+  file) are identical on every platform, track, form and variant; IMS as shipped must match on business output.
+  Compressed files are compared decompressed (1.5).
+- **After every measured day:**
+  - the invariant check of 1.8.5, over the online day;
+  - **clearing:** every authorization the driver saw approved appears exactly once in the clearing file, and every
+    clearing record is posted exactly once or appears in the rejects file with its reason;
+  - **pending authorizations:** those loaded, plus those inserted, minus those purged, equal the final count, and
+    each purged unmatched authorization has its credit adjustment;
+  - **queues:** every request put is answered exactly once, listed as got but not answered (11.3), or still on the
+    queue at the end, which is reported;
+  - **statements:** each account's statement totals equal its posted transactions;
+  - **sign-on:** the sign-ons equal the principals that the request stream activates.
+- A day that fails a check is invalid, and is kept and reported (FDR section 6), as in 1.8.5.
+
+### 11.7 What a business day reports
+- **Runs the day:** for each declared configuration (8.2), whether it ran the day in more than half of the repeats:
+  in each business hour and on each channel, the sustained-rate test of 7.4 is met (failures within the failure
+  threshold, p99 at or below L); the window margin is zero or more; and every check of 11.6 passes. The smallest
+  declared configuration that runs the day is the scenario's sizing figure, given in each side's own units (8.7).
+- **Window margin** per repeat, with its mean and 95% interval; each night job's elapsed time and CPU, and the
+  critical path.
+- **Service by phase and channel:** for each business hour and each channel, the offered and achieved rates and the
+  latency figures of 7.6. In the window-closed form, also the authorizations queued through the window, the time to
+  drain the queue after the open, and the longest wait answered.
+- **CPU per business day** on the basis of section 3, by engine type (CP, zIIP, IFL or x86 core), split into online
+  and batch, by phase, and per 1,000 requests; on z/OS, with the zIIP time and the zIIP-eligible time on CPs (1.0).
+- **Peak to average:** the CPU of the busiest accounting interval divided by the mean interval of the day, so that
+  the capacity a peak needs is shown beside the capacity a day needs.
+- Energy per business day, where it is measurable (1.7).
+- A business-day result is never reduced to one ratio. Every FDR summary that reports one carries this sentence:
+  "A business-day result describes one stated day on the configurations tested. It is exploratory, and it is not a
+  consolidation ratio."
+
+### 11.8 Run rules and default parameters (proposed)
+- **Repeats:** each repeat is a whole day from a fresh load, with its own arrival seed (7.1), spread over boots or
+  IPLs as in 4.1.
+- **Latency bounds:** the values of L for screen operations and for authorizations are each set by the rule of 8.1,
+  with the first peak's split, before the first counted day.
+- **The load generator** follows 7.3. Each driver host speaks every channel, and the null-responder self-test covers
+  each of them.
+- Default values, beside those of 7.5:
+
+| Parameter | Default (proposed) |
+| --- | --- |
+| Compression | 4 real minutes per business hour; 96 minutes per day |
+| Daily curve and split | the table of 11.2 |
+| Peak rate R_peak | 80% of the lower of the two calibration knees (8.1), at the first peak's split |
+| Authorization channels | half through the message queue, half through the HTTP front door |
+| Pre-open period | 10 real minutes at the overnight rate, not reported |
+| Pending authorizations loaded | seven days' volume, ages spread evenly |
+| Expiry for the purge | 5 days (CardDemo's default) |
+| Night | month-end (11.4) |
+| Forms | window open and window closed, each reported |
+| Node loss (variant) | 12:00 business time |
+| Repeats | as 7.5: at least 6, over at least 3 boots or IPLs |
 
 Trademarks used in this specification are listed in [NOTICE](NOTICE).
